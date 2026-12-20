@@ -25,7 +25,9 @@ test('renders the hero and a non-empty live canvas without runtime errors', asyn
   expect(errors).toEqual([]);
 });
 
-test('switches all four experiments and updates their specific controls', async ({ page }) => {
+test('switches all five experiments and updates their specific controls', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
   await page.goto('/');
   const billiards = page.getByRole('tab', { name: /Billiards/ });
   await billiards.click();
@@ -42,10 +44,18 @@ test('switches all four experiments and updates their specific controls', async 
   await expect(page.getByRole('img', { name: /Logistic map time series/ })).toBeVisible();
   await expect(page.getByText('Growth rate r')).toBeVisible();
 
+  await page.getByRole('tab', { name: /Lorenz attractor/ }).click();
+  await expect(page.getByRole('img', { name: /Rotating three-dimensional Lorenz attractor/ })).toBeVisible();
+  const rayleighSlider = page.getByLabel(/Rayleigh number/);
+  await rayleighSlider.press('End');
+  await expect(page.locator('output[for="rayleigh-number"]')).toHaveText('40.0');
+  await expect(page.getByText('UNSTEADY—OFTEN CHAOTIC', { exact: true })).toBeVisible();
+
   await page.getByRole('button', { name: 'Pause simulation' }).click();
   await expect(page.getByText('PAUSED', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Play simulation' }).click();
   await expect(page.getByText('LIVE', { exact: true })).toBeVisible();
+  expect(errors).toEqual([]);
 });
 
 test('opens the gas divider and changes the particle count from the keyboard', async ({ page }) => {
@@ -72,5 +82,12 @@ test('keeps the mobile layout inside the viewport and preserves the controls', a
   await page.getByRole('tab', { name: /Particle gas/ }).scrollIntoViewIfNeeded();
   await page.getByRole('tab', { name: /Double pendulum/ }).click();
   await expect(page.getByRole('img', { name: /Two double pendulums/ })).toBeVisible();
+  await page.getByRole('tab', { name: /Lorenz attractor/ }).click();
+  await expect(page.getByRole('img', { name: /Rotating three-dimensional Lorenz attractor/ })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Pause simulation' })).toBeVisible();
+  const lorenzDimensions = await page.evaluate(() => ({
+    viewport: window.innerWidth,
+    content: document.documentElement.scrollWidth,
+  }));
+  expect(lorenzDimensions.content).toBeLessThanOrEqual(lorenzDimensions.viewport);
 });

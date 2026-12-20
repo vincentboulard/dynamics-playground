@@ -6,14 +6,21 @@ import {
   logisticMap,
   logisticRegime,
   logisticSeries,
+  lorenzDerivative,
+  lorenzDistance,
+  lorenzRegime,
+  stepLorenz,
   mixingIndex,
   GAS_BOUNDS,
+  LORENZ_BETA,
+  LORENZ_HOPF_RHO,
   pendulumBobs,
   pendulumEnergy,
   stepBilliardParticle,
   stepGasParticles,
   stepPendulum,
   type GasParticle,
+  type LorenzState,
   type PendulumState,
 } from './engine';
 
@@ -119,5 +126,47 @@ describe('logistic map', () => {
     expect(logisticRegime(3.2)).toBe('A two-step rhythm');
     expect(logisticRegime(3.5)).toBe('A four-step rhythm');
     expect(logisticRegime(4)).toBe('Chaos—with windows of order');
+  });
+});
+
+describe('Lorenz attractor', () => {
+  it('has zero derivative at the origin and at both nonzero equilibria', () => {
+    expect(lorenzDerivative([0, 0, 0], 28)).toEqual([0, 0, 0]);
+    const coordinate = Math.sqrt(LORENZ_BETA * (28 - 1));
+    for (const sign of [-1, 1]) {
+      const equilibrium: LorenzState = [sign * coordinate, sign * coordinate, 27];
+      const derivative = lorenzDerivative(equilibrium, 28);
+      derivative.forEach((value) => expect(value).toBeCloseTo(0, 12));
+    }
+  });
+
+  it('agrees with a finely subdivided RK4 step', () => {
+    const initial: LorenzState = [-8, 8, 27];
+    const coarse = stepLorenz(initial, 0.001);
+    let fine = initial;
+    for (let index = 0; index < 20; index += 1) fine = stepLorenz(fine, 0.00005);
+    coarse.forEach((value, index) => expect(value).toBeCloseTo(fine[index], 8));
+  });
+
+  it('keeps the classic trajectory finite and separates a tiny initial nudge', () => {
+    let original: LorenzState = [-8, 8, 27];
+    let twin: LorenzState = [-8 + 1e-6, 8, 27];
+    for (let index = 0; index < 4000; index += 1) {
+      original = stepLorenz(original, 0.005);
+      twin = stepLorenz(twin, 0.005);
+    }
+    expect(original.every(Number.isFinite)).toBe(true);
+    expect(Math.abs(original[0])).toBeLessThan(50);
+    expect(Math.abs(original[1])).toBeLessThan(70);
+    expect(original[2]).toBeGreaterThan(-10);
+    expect(original[2]).toBeLessThan(100);
+    expect(lorenzDistance(original, twin)).toBeGreaterThan(0.1);
+  });
+
+  it('distinguishes stable and unsteady parameter regimes', () => {
+    expect(lorenzRegime(0.5)).toBe('Stable origin');
+    expect(lorenzRegime(1)).toBe('Pitchfork bifurcation');
+    expect(lorenzRegime(14)).toBe('Stable fixed points');
+    expect(lorenzRegime(LORENZ_HOPF_RHO + 0.1)).toBe('Unsteady—often chaotic');
   });
 });

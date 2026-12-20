@@ -2,7 +2,7 @@
 
 **Order is only half the story.**
 
-Dynamics Playground is an interactive, public-audience atlas of motion, mixing, chaos, and conserved quantities. Four live experiments run entirely in the browser; no account, backend, or WebGL support is required.
+Dynamics Playground is an interactive, public-audience atlas of motion, mixing, chaos, and conserved quantities. Five live experiments run entirely in the browser; no account, backend, or WebGL support is required.
 
 ![The Dynamics Playground laboratory](docs/screenshot.png)
 
@@ -12,6 +12,7 @@ Dynamics Playground is an interactive, public-audience atlas of motion, mixing, 
 - **Billiards** — compare a circular table with a Bunimovich-style stadium. Trails and finite-time grid coverage contrast regular motion with chaotic exploration.
 - **Double pendulum** — run two identical pendulums whose initial angles differ by `0.001` radians. Trails and angular separation make sensitive dependence visible; relative energy drift monitors the RK4 integrator.
 - **Logistic map** — sweep the growth rate through period doubling, chaos, and periodic windows. The stage combines a time series with a bifurcation diagram and a short-period detector.
+- **Lorenz attractor** — adjust the Rayleigh number `ρ` and explore a rotating 3D projection of the classic Lorenz flow. Gold rings mark fixed points, while a twin trajectory nudged by `10⁻⁶` makes sensitive dependence visible.
 
 ## Important mathematical caveat
 

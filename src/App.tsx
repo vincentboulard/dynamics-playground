@@ -16,12 +16,13 @@ import {
   Shuffle,
   Sparkles,
   Waves,
+  Wind,
 } from 'lucide-react';
 import SimulationStage, {
   type ExperimentId,
   type Telemetry,
 } from './simulations/SimulationStage';
-import { logisticRegime, type BilliardShape } from './simulations/engine';
+import { logisticRegime, lorenzRegime, type BilliardShape } from './simulations/engine';
 
 const REPOSITORY_URL = 'https://github.com/vincentboulard/dynamics-playground';
 
@@ -97,6 +98,20 @@ const EXPERIMENTS: Record<
     historyLabel: 'Recent iterates',
     caption: 'xₙ₊₁ = r xₙ(1 − xₙ) · transient discarded · deterministic iteration',
     icon: Activity,
+  },
+  lorenz: {
+    number: '05',
+    short: 'Lorenz attractor',
+    subtitle: 'Strange attractor',
+    title: 'A butterfly made of equations.',
+    description: 'Three coupled equations trace an intricate butterfly. Change the Rayleigh number ρ and watch steady flow give way to restless looping.',
+    badge: 'DETERMINISTIC CHAOS',
+    noticeTitle: 'What to notice',
+    notices: ['Try ρ = 14, then return to the classic value ρ = 28.', 'The coral twin starts only 10⁻⁶ away, yet its future can diverge.'],
+    metricLabel: '3D distance between twins',
+    historyLabel: 'log₁₀ separation over time',
+    caption: 'σ = 10 · β = 8/3 · RK4 integration · twin nudged by Δx₀ = 10⁻⁶',
+    icon: Wind,
   },
 };
 
@@ -197,6 +212,7 @@ export default function App() {
   const [seed, setSeed] = useState(19);
   const [shape, setShape] = useState<BilliardShape>('stadium');
   const [rate, setRate] = useState(3.7);
+  const [rayleigh, setRayleigh] = useState(28);
   const [dividerOpen, setDividerOpen] = useState(false);
   const [resetKey, setResetKey] = useState(0);
   const [telemetry, setTelemetry] = useState<Telemetry>(EMPTY_TELEMETRY);
@@ -208,7 +224,7 @@ export default function App() {
   useEffect(() => {
     setHistory([]);
     setTelemetry(EMPTY_TELEMETRY);
-  }, [experiment, count, seed, shape, rate, resetKey]);
+  }, [experiment, count, seed, shape, rate, rayleigh, resetKey]);
 
   const handleTelemetry = useCallback((next: Telemetry) => {
     setTelemetry(next);
@@ -233,7 +249,9 @@ export default function App() {
   const metricValue = () => {
     if (experiment === 'gas') return `${Math.round(telemetry.mixing * 100)}%`;
     if (experiment === 'billiards') return `${Math.round(telemetry.exploration * 100)}%`;
-    if (experiment === 'pendulum') return telemetry.separation.toExponential(2);
+    if (experiment === 'pendulum' || experiment === 'lorenz') {
+      return telemetry.separation.toExponential(2);
+    }
     if (telemetry.period > 0) return `Period ${telemetry.period}`;
     return telemetry.iteration > 35 ? 'Aperiodic' : 'Settling…';
   };
@@ -242,7 +260,9 @@ export default function App() {
     ? shape === 'circle' ? 'INTEGRABLE' : 'CHAOTIC'
     : experiment === 'logistic'
       ? logisticRegime(rate).toUpperCase()
-      : content.badge;
+      : experiment === 'lorenz'
+        ? lorenzRegime(rayleigh).toUpperCase()
+        : content.badge;
 
   const scrollToLab = (id: ExperimentId = experiment) => {
     selectExperiment(id);
@@ -282,7 +302,7 @@ export default function App() {
               <a className="text-link" href="#field-notes">What am I looking at? <ArrowRight size={16} /></a>
             </div>
             <div className="hero-meta">
-              <span><strong>04</strong> live experiments</span>
+              <span><strong>05</strong> live experiments</span>
               <span><strong>∞</strong> questions to ask</span>
               <span><strong>0</strong> equations required</span>
             </div>
@@ -423,6 +443,16 @@ export default function App() {
                 </div>
               )}
 
+              {experiment === 'lorenz' && (
+                <div className="control-group">
+                  <div className="control-label"><label htmlFor="rayleigh-number">Rayleigh number ρ</label><output htmlFor="rayleigh-number">{rayleigh.toFixed(1)}</output></div>
+                  <input id="rayleigh-number" type="range" min="0" max="40" step="0.1" value={rayleigh} onChange={(event) => setRayleigh(Number(event.target.value))} />
+                  <span className="range-labels"><span>steady</span><span>unsteady</span></span>
+                  <div className="twin-legend"><span className="legend-dot mint-bg" /> original <span className="legend-dot coral-bg" /> twin</div>
+                  <p className="control-hint">{lorenzRegime(rayleigh)}. Gold rings mark fixed points when ρ &gt; 1; the twin starts just 10⁻⁶ away in x.</p>
+                </div>
+              )}
+
               {experiment === 'logistic' && (
                 <div className="control-group">
                   <div className="control-label"><label htmlFor="growth-rate">Growth rate r</label><output htmlFor="growth-rate">{rate.toFixed(3)}</output></div>
@@ -463,6 +493,7 @@ export default function App() {
                   seed={seed}
                   shape={shape}
                   rate={rate}
+                  rayleigh={rayleigh}
                   speed={speed}
                   playing={playing}
                   dividerOpen={dividerOpen}
@@ -483,7 +514,7 @@ export default function App() {
               </div>
               <div className="history-block">
                 <div className="history-heading"><span>{content.historyLabel}</span><Activity size={14} /></div>
-                <Sparkline values={history} color={experiment === 'pendulum' ? '#ff8066' : '#78dfb2'} />
+                <Sparkline values={history} color={experiment === 'pendulum' || experiment === 'lorenz' ? '#ff8066' : '#78dfb2'} />
               </div>
               <div className="notice-block">
                 <h4><Sparkles size={15} /> {content.noticeTitle}</h4>
@@ -494,6 +525,9 @@ export default function App() {
               )}
               {experiment === 'logistic' && (
                 <div className="energy-readout">Iteration <strong>{telemetry.iteration + 1} / 180</strong></div>
+              )}
+              {experiment === 'lorenz' && (
+                <div className="energy-readout">Volume contraction <strong>−(σ + 1 + β)</strong></div>
               )}
               <div className="honesty-note"><Info size={15} /><span>A visual clue, not a proof. Finite simulations cannot establish ergodicity.</span></div>
             </aside>
