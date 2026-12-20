@@ -6,6 +6,9 @@ import {
   createBilliardParticles,
   createGasParticles,
   logisticSeries,
+  lorenzDistance,
+  stepLorenz,
+  LORENZ_BETA,
   pendulumBobs,
   pendulumEnergy,
   stepBilliardParticle,
@@ -15,11 +18,12 @@ import {
   type BilliardParticle,
   type BilliardShape,
   type GasParticle,
+  type LorenzState,
   type PendulumState,
   type Vec,
 } from './engine';
 
-export type ExperimentId = 'gas' | 'billiards' | 'pendulum' | 'logistic';
+export type ExperimentId = 'gas' | 'billiards' | 'pendulum' | 'logistic' | 'lorenz';
 
 export type Telemetry = {
   time: number;
@@ -38,6 +42,7 @@ type SimulationStageProps = {
   seed: number;
   shape: BilliardShape;
   rate: number;
+  rayleigh: number;
   speed: number;
   playing: boolean;
   dividerOpen: boolean;
@@ -381,6 +386,112 @@ function drawLogistic(
   context.textAlign = 'left';
 }
 
+function drawLorenz(
+  context: CanvasRenderingContext2D,
+  trail: LorenzState[],
+  twinTrail: LorenzState[],
+  state: LorenzState,
+  twin: LorenzState,
+  time: number,
+  rho: number,
+) {
+  drawGrid(context);
+  const angle = 0.55 + time * 0.12;
+  const cosine = Math.cos(angle);
+  const sine = Math.sin(angle);
+  let maxRadius = 1;
+  let minZ = Infinity;
+  let maxZ = -Infinity;
+  for (const point of trail) {
+    maxRadius = Math.max(maxRadius, Math.hypot(point[0], point[1]));
+    minZ = Math.min(minZ, point[2]);
+    maxZ = Math.max(maxZ, point[2]);
+  }
+  if (!Number.isFinite(minZ)) {
+    minZ = 0;
+    maxZ = 50;
+  }
+  const middleZ = (minZ + maxZ) / 2;
+  const zRange = Math.max(10, maxZ - minZ);
+  const horizontalScale = Math.min(9, 280 / maxRadius);
+  const verticalScale = Math.min(7, 300 / zRange);
+  const project = (point: LorenzState) => {
+    const rotatedX = point[0] * cosine - point[1] * sine;
+    const rotatedY = point[0] * sine + point[1] * cosine;
+    return {
+      x: 400 + rotatedX * horizontalScale,
+      y: 265 - (point[2] - middleZ) * verticalScale + rotatedY * verticalScale * 0.28,
+    };
+  };
+
+  const axisBottom = project([0, 0, minZ]);
+  const axisTop = project([0, 0, maxZ]);
+  context.strokeStyle = 'rgba(239,199,110,.2)';
+  context.lineWidth = 1;
+  context.setLineDash([4, 7]);
+  context.beginPath();
+  context.moveTo(axisBottom.x, axisBottom.y);
+  context.lineTo(axisTop.x, axisTop.y);
+  context.stroke();
+  context.setLineDash([]);
+
+  if (rho > 1) {
+    const coordinate = Math.sqrt(LORENZ_BETA * (rho - 1));
+    context.strokeStyle = 'rgba(239,199,110,.65)';
+    context.lineWidth = 1.5;
+    for (const sign of [-1, 1]) {
+      const point = project([sign * coordinate, sign * coordinate, rho - 1]);
+      context.beginPath();
+      context.arc(point.x, point.y, 6, 0, Math.PI * 2);
+      context.stroke();
+    }
+  }
+
+  const trace = (points: LorenzState[], color: string, alpha: number, width: number) => {
+    if (points.length < 2) return;
+    context.beginPath();
+    points.forEach((point, index) => {
+      const projected = project(point);
+      if (index === 0) context.moveTo(projected.x, projected.y);
+      else context.lineTo(projected.x, projected.y);
+    });
+    context.strokeStyle = color;
+    context.globalAlpha = alpha;
+    context.lineWidth = width;
+    context.lineJoin = 'round';
+    context.stroke();
+    context.globalAlpha = 1;
+  };
+  trace(trail, MINT, 0.46, 1.5);
+  trace(twinTrail, CORAL, 0.36, 1.2);
+
+  const drawHead = (point: LorenzState, color: string, radius: number) => {
+    const projected = project(point);
+    context.beginPath();
+    context.arc(projected.x, projected.y, radius, 0, Math.PI * 2);
+    context.fillStyle = color;
+    context.shadowColor = color;
+    context.shadowBlur = 18;
+    context.fill();
+    context.shadowBlur = 0;
+  };
+  drawHead(state, MINT, 6);
+  drawHead(twin, CORAL, 4.5);
+
+  context.font = '500 11px "DM Mono", monospace';
+  context.fillStyle = INK;
+  context.fillText(`LORENZ FLOW · ρ = ${rho.toFixed(1)}`, 28, 32);
+  context.fillStyle = MINT;
+  context.fillText('ORIGINAL', 28, 52);
+  context.fillStyle = CORAL;
+  context.fillText('TWIN · Δx₀ = 10⁻⁶', 112, 52);
+  context.fillStyle = MUTED;
+  context.fillText('σ = 10 · β = 8/3', 28, 480);
+  context.textAlign = 'right';
+  context.fillText('ROTATING 3D PROJECTION', 772, 480);
+  context.textAlign = 'left';
+}
+
 function detectPeriod(values: number[]): number {
   if (values.length < 40) return 0;
   const recent = values.slice(-48);
@@ -403,6 +514,7 @@ export default function SimulationStage({
   seed,
   shape,
   rate,
+  rayleigh,
   speed,
   playing,
   dividerOpen,
@@ -433,6 +545,10 @@ export default function SimulationStage({
     let twinTrail: Vec[] = [];
     let logisticValues: number[] = [];
     let logisticCursor = 0;
+    let lorenz: LorenzState = [-8, 8, 27];
+    let lorenzTwin: LorenzState = [-8, 8, 27];
+    let lorenzTrail: LorenzState[] = [];
+    let lorenzTwinTrail: LorenzState[] = [];
     let time = 0;
     let exploration = 0;
     let initialEnergy = pendulumEnergy(pendulum);
@@ -441,6 +557,17 @@ export default function SimulationStage({
     if (experiment === 'gas') gas = createGasParticles(count, seed);
     if (experiment === 'billiards') billiards = createBilliardParticles(count, shape, seed);
     if (experiment === 'logistic') logisticValues = logisticSeries(rate, 180);
+    if (experiment === 'lorenz') {
+      let warm: LorenzState = [-8, 8, 27];
+      for (let index = 0; index < 1800; index += 1) {
+        warm = stepLorenz(warm, 0.005, rayleigh);
+        if (index % 3 === 0) lorenzTrail.push([warm[0], warm[1], warm[2]]);
+      }
+      lorenzTrail = lorenzTrail.slice(-900);
+      lorenz = [warm[0], warm[1], warm[2]];
+      lorenzTwin = [warm[0] + 1e-6, warm[1], warm[2]];
+      lorenzTwinTrail = lorenzTrail.map((point) => [point[0], point[1], point[2]]);
+    }
 
     const resize = () => {
       const bounds = canvas.getBoundingClientRect();
@@ -458,7 +585,12 @@ export default function SimulationStage({
 
     const emit = () => {
       const mixing = experiment === 'gas' ? mixingIndex(gas) : 0;
-      const separation = Math.hypot(pendulum[0] - twin[0], pendulum[2] - twin[2]);
+      const separation =
+        experiment === 'pendulum'
+          ? Math.hypot(pendulum[0] - twin[0], pendulum[2] - twin[2])
+          : experiment === 'lorenz'
+            ? lorenzDistance(lorenz, lorenzTwin)
+            : 0;
       const iteration = Math.max(0, Math.min(logisticValues.length - 1, Math.floor(logisticCursor)));
       const currentValue = logisticValues[iteration] ?? 0;
       const metric =
@@ -466,7 +598,7 @@ export default function SimulationStage({
           ? mixing
           : experiment === 'billiards'
             ? exploration
-            : experiment === 'pendulum'
+            : experiment === 'pendulum' || experiment === 'lorenz'
               ? Math.log10(Math.max(separation, 1e-12))
               : currentValue;
       telemetryRef.current({
@@ -474,7 +606,7 @@ export default function SimulationStage({
         metric,
         mixing,
         exploration,
-        separation: experiment === 'pendulum' ? separation : 0,
+        separation,
         energyDrift:
           experiment === 'pendulum'
             ? Math.abs((pendulumEnergy(pendulum) - initialEnergy) / Math.max(1, Math.abs(initialEnergy)))
@@ -515,6 +647,18 @@ export default function SimulationStage({
           twinTrail.push(pendulumBobs(twin).second);
           if (trail.length > 260) trail.splice(0, trail.length - 260);
           if (twinTrail.length > 260) twinTrail.splice(0, twinTrail.length - 260);
+        } else if (experiment === 'lorenz') {
+          const substeps = Math.max(1, Math.ceil(dt / 0.004));
+          for (let step = 0; step < substeps; step += 1) {
+            lorenz = stepLorenz(lorenz, dt / substeps, rayleigh);
+            lorenzTwin = stepLorenz(lorenzTwin, dt / substeps, rayleigh);
+          }
+          lorenzTrail.push([lorenz[0], lorenz[1], lorenz[2]]);
+          lorenzTwinTrail.push([lorenzTwin[0], lorenzTwin[1], lorenzTwin[2]]);
+          if (lorenzTrail.length > 1400) lorenzTrail.splice(0, lorenzTrail.length - 1400);
+          if (lorenzTwinTrail.length > 1400) {
+            lorenzTwinTrail.splice(0, lorenzTwinTrail.length - 1400);
+          }
         } else {
           logisticCursor = Math.min(logisticValues.length - 1, logisticCursor + dt * 28);
         }
@@ -527,7 +671,9 @@ export default function SimulationStage({
       if (experiment === 'gas') drawGas(context, gas, dividerRef.current);
       else if (experiment === 'billiards') drawBilliards(context, billiards, shape);
       else if (experiment === 'pendulum') drawPendulum(context, pendulum, twin, trail, twinTrail);
-      else drawLogistic(context, logisticValues, logisticCursor, rate);
+      else if (experiment === 'lorenz') {
+        drawLorenz(context, lorenzTrail, lorenzTwinTrail, lorenz, lorenzTwin, time, rayleigh);
+      } else drawLogistic(context, logisticValues, logisticCursor, rate);
 
       if (now - lastSample > 120) {
         emit();
@@ -542,13 +688,14 @@ export default function SimulationStage({
       cancelAnimationFrame(animationFrame);
       observer.disconnect();
     };
-  }, [experiment, count, seed, shape, rate, resetKey]);
+  }, [experiment, count, seed, shape, rate, rayleigh, resetKey]);
 
   const labels: Record<ExperimentId, string> = {
     gas: 'Animated two-color particle gas with elastic collisions and an optional divider',
     billiards: `Animated particles reflecting inside a ${shape} billiard table with trajectory trails`,
     pendulum: 'Two double pendulums beginning with almost identical initial conditions',
     logistic: 'Logistic map time series and bifurcation diagram with the selected growth rate highlighted',
+    lorenz: 'Rotating three-dimensional Lorenz attractor with original and nearly identical twin trajectories',
   };
 
   return (

@@ -382,3 +382,56 @@ export function logisticRegime(rate: number): string {
   if (rate < 3.56995) return 'Cycles within cycles';
   return 'Chaos—with windows of order';
 }
+
+export type LorenzState = [number, number, number];
+
+export const LORENZ_SIGMA = 10;
+export const LORENZ_BETA = 8 / 3;
+export const LORENZ_HOPF_RHO =
+  (LORENZ_SIGMA * (LORENZ_SIGMA + LORENZ_BETA + 3)) /
+  (LORENZ_SIGMA - LORENZ_BETA - 1);
+
+export function lorenzDerivative(
+  state: LorenzState,
+  rho = 28,
+  sigma = LORENZ_SIGMA,
+  beta = LORENZ_BETA,
+): LorenzState {
+  const [x, y, z] = state;
+  return [sigma * (y - x), x * (rho - z) - y, x * y - beta * z];
+}
+
+export function stepLorenz(
+  state: LorenzState,
+  dt: number,
+  rho = 28,
+  sigma = LORENZ_SIGMA,
+  beta = LORENZ_BETA,
+): LorenzState {
+  const add = (base: LorenzState, slope: LorenzState, scale: number): LorenzState => [
+    base[0] + slope[0] * scale,
+    base[1] + slope[1] * scale,
+    base[2] + slope[2] * scale,
+  ];
+  const derivative = (value: LorenzState) => lorenzDerivative(value, rho, sigma, beta);
+  const k1 = derivative(state);
+  const k2 = derivative(add(state, k1, dt / 2));
+  const k3 = derivative(add(state, k2, dt / 2));
+  const k4 = derivative(add(state, k3, dt));
+  return [
+    state[0] + (dt / 6) * (k1[0] + 2 * k2[0] + 2 * k3[0] + k4[0]),
+    state[1] + (dt / 6) * (k1[1] + 2 * k2[1] + 2 * k3[1] + k4[1]),
+    state[2] + (dt / 6) * (k1[2] + 2 * k2[2] + 2 * k3[2] + k4[2]),
+  ];
+}
+
+export function lorenzDistance(first: LorenzState, second: LorenzState): number {
+  return Math.hypot(first[0] - second[0], first[1] - second[1], first[2] - second[2]);
+}
+
+export function lorenzRegime(rho: number): string {
+  if (rho < 1) return 'Stable origin';
+  if (rho === 1) return 'Pitchfork bifurcation';
+  if (rho < LORENZ_HOPF_RHO) return 'Stable fixed points';
+  return 'Unsteady—often chaotic';
+}
